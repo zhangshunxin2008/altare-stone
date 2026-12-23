@@ -13,7 +13,7 @@ SETUP_TOKEN = sys.argv[2]
 BESZEL_PASSWORD_FILE = Path(sys.argv[3])
 
 
-def request(method, path, body=None, token=None, task=None):
+def request(method, path, body=None, token=None, task=None, text=False):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -26,6 +26,8 @@ def request(method, path, body=None, token=None, task=None):
     try:
         with urllib.request.urlopen(req, timeout=20) as response:
             raw = response.read()
+            if text:
+                return response.status, raw.decode()
             return response.status, json.loads(raw) if raw else None
     except urllib.error.HTTPError as error:
         raw = error.read().decode(errors="replace")
@@ -60,7 +62,7 @@ def stone_ready():
 
 
 wait_until("Stone", stone_ready)
-_, page = request("GET", "/")
+_, page = request("GET", "/", text=True)
 if "基石" not in page:
     raise RuntimeError("The web root is not the Stone user interface")
 

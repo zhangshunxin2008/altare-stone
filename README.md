@@ -16,6 +16,11 @@ Cloudflare Tunnel 继续使用 Altare 环境中已有的 `TUNNEL_TOKEN`。`STONE
 
 `127.0.0.1:2222` 是给 Stone 接入服务器用的回环入口。它通过上述 Tailscale 连接转发到 `100.70.139.47:22`；可用 `OPPO_TAILNET_HOST` 与 `OPPO_TAILNET_SSH_PORT` 覆盖目标，但两者都不是对外发布的端口。
 
+`127.0.0.1:2223` 是 QwenPaw 云端 Linux 的独立回环入口，通过同一个
+Tailscale userspace 连接转发到 `100.119.209.61:22`。可用
+`QWENPAW_TAILNET_HOST` 与 `QWENPAW_TAILNET_SSH_PORT` 覆盖目标。它和
+OPPO 的入口互不共用端口，两者都只监听容器回环地址。
+
 Altare 的磁盘配额由容器外部执行，普通 `statfs` 只能看到宿主机的 13.8 TB。镜像从 Beszel Agent `v0.21.1` 的固定提交编译，并用 `BESZEL_AGENT_DISK_QUOTA_BYTES` 指定实例配额，用 `BESZEL_AGENT_DISK_USAGE_PATH=/data` 统计实际分配的数据目录占用量。默认值对应当前实例的 15 GiB 配额；修改 Altare 资源分配时，可覆盖这个变量后重新部署。CI 会验证总量为 15 GiB，并验证已用量小于配额。
 
 交换空间同样优先读取容器自己的 cgroup 限额和用量。普通 `/proc/meminfo` 展示的是宿主机交换空间，不代表当前容器。CI 会把容器的交换空间上限设为 256 MiB，并验证 Stone 读取到同一限额。

@@ -78,6 +78,8 @@ jobs:
             --socket=/data/stone/tailscale/tailscaled.sock version
           docker exec stone-smoke bash -c \
             'exec 3<>/dev/tcp/127.0.0.1/2222' >/dev/null
+          docker exec stone-smoke bash -c \
+            'exec 3<>/dev/tcp/127.0.0.1/2223' >/dev/null
 
       - name: Log in to GHCR
         uses: docker/login-action@v3

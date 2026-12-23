@@ -10,11 +10,19 @@ import struct
 
 
 LISTEN_HOST = "127.0.0.1"
-LISTEN_PORT = 2222
+LISTEN_PORT = int(os.environ.get("TAILNET_PROXY_LISTEN_PORT", "2222"))
 SOCKS_HOST = "127.0.0.1"
 SOCKS_PORT = 1055
-TARGET_HOST = os.environ.get("OPPO_TAILNET_HOST", "100.70.139.47")
-TARGET_PORT = int(os.environ.get("OPPO_TAILNET_SSH_PORT", "22"))
+TARGET_HOST = os.environ.get(
+    "TAILNET_PROXY_TARGET_HOST",
+    os.environ.get("OPPO_TAILNET_HOST", "100.70.139.47"),
+)
+TARGET_PORT = int(
+    os.environ.get(
+        "TAILNET_PROXY_TARGET_PORT",
+        os.environ.get("OPPO_TAILNET_SSH_PORT", "22"),
+    )
+)
 
 
 def receive_exact(connection: socket.socket, length: int) -> bytes:

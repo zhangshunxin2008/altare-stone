@@ -67,6 +67,17 @@ jobs:
           done
           docker exec stone-smoke test ! -e /data/stone/setup-token
           docker exec stone-smoke curl -fsS http://127.0.0.1:8090/api/health >/dev/null
+          for _ in $(seq 1 30); do
+            if docker exec stone-smoke test -S /data/stone/tailscale/tailscaled.sock; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec stone-smoke test -S /data/stone/tailscale/tailscaled.sock
+          docker exec stone-smoke /opt/stone/tailscale \
+            --socket=/data/stone/tailscale/tailscaled.sock version
+          docker exec stone-smoke bash -c \
+            'exec 3<>/dev/tcp/127.0.0.1/2222' >/dev/null
 
       - name: Log in to GHCR
         uses: docker/login-action@v3

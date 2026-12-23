@@ -26,6 +26,8 @@ ARG BESZEL_VERSION=0.21.1
 ARG BESZEL_SHA256=70857d0489cf790224167815c82f8807cc28134d27f209b58b1cd36e4082931a
 ARG CLOUDFLARED_VERSION=2026.12.2
 ARG CLOUDFLARED_SHA256=758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
+ARG TAILSCALE_VERSION=1.106.6
+ARG TAILSCALE_SHA256=c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=Asia/Shanghai \
@@ -37,6 +39,7 @@ RUN apt-get update \
         curl \
         jq \
         nginx-light \
+        socat \
         supervisor \
         tini \
         tzdata \
@@ -56,6 +59,12 @@ RUN set -eux \
         -o /tmp/stone-build/cloudflared \
     && echo "${CLOUDFLARED_SHA256}  /tmp/stone-build/cloudflared" | sha256sum -c - \
     && install -m 0755 /tmp/stone-build/cloudflared /usr/local/bin/cloudflared \
+    && curl -fsSL "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_amd64.tgz" \
+        -o /tmp/stone-build/tailscale.tgz \
+    && echo "${TAILSCALE_SHA256}  /tmp/stone-build/tailscale.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/stone-build/tailscale.tgz -C /tmp/stone-build \
+    && install -m 0755 "/tmp/stone-build/tailscale_${TAILSCALE_VERSION}_amd64/tailscaled" /opt/stone/tailscaled \
+    && install -m 0755 "/tmp/stone-build/tailscale_${TAILSCALE_VERSION}_amd64/tailscale" /opt/stone/tailscale \
     && chmod 0755 /opt/beszel/beszel \
     && rm -rf /tmp/stone-build
 
@@ -67,6 +76,9 @@ RUN chmod 0755 /usr/local/bin/entrypoint.sh \
         /usr/local/bin/run-beszel-hub.sh \
         /usr/local/bin/run-beszel-agent.sh \
         /usr/local/bin/run-cloudflared.sh \
+        /usr/local/bin/run-tailscaled.sh \
+        /usr/local/bin/run-tailscale-auth.sh \
+        /usr/local/bin/run-oppo-tunnel.sh \
         /usr/local/bin/stone-cleanup.sh \
     && mkdir -p /data/stone
 
@@ -77,8 +89,8 @@ HEALTHCHECK --interval=30s --timeout=6s --start-period=90s --retries=3 \
     CMD curl -fsS -m 5 http://127.0.0.1:8080/v1/setup/status >/dev/null || exit 1
 
 LABEL org.opencontainers.image.title="基石 Stone on Altare" \
-      org.opencontainers.image.description="Stone v0.18.1 with local Beszel monitoring and Cloudflare Tunnel" \
+      org.opencontainers.image.description="Stone v0.18.1 with local Beszel monitoring, Cloudflare Tunnel, and private Tailscale access" \
       org.opencontainers.image.source="https://github.com/zhangshunxin2008/altare-stone" \
-      org.opencontainers.image.version="stone-0.18.1-beszel-0.21.1"
+      org.opencontainers.image.version="stone-0.18.1-beszel-0.21.1-tailscale-1.106.6"
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]

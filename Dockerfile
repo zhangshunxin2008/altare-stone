@@ -39,7 +39,6 @@ RUN apt-get update \
         curl \
         jq \
         nginx-light \
-        socat \
         supervisor \
         tini \
         tzdata \

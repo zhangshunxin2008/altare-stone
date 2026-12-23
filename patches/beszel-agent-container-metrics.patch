@@ -126,3 +126,105 @@ index 0000000..3a05b1f
 +func configuredQuotaUsage(string) (total, used uint64, usedPct float64, ok bool) {
 +	return 0, 0, 0, false
 +}
+diff --git a/agent/memory.go b/agent/memory.go
+index ebe2ad9..9c3a8ed 100644
+--- a/agent/memory.go
++++ b/agent/memory.go
+@@ -29,6 +29,17 @@ func (a *Agent) updateMemoryStats(stats *system.Stats) {
+ 
+ 	var arcSize uint64
+ 	metrics, fromCgroup := containerMemoryMetrics(hostTotal, a.forceUseCgroup)
++	if fromCgroup {
++		var hostSwapTotal uint64
++		if err == nil {
++			hostSwapTotal = v.SwapTotal
++		}
++		if swapTotal, swapUsed, ok := containerSwapMetrics(hostSwapTotal); ok {
++			stats.SwapBytes = [2]uint64{swapTotal, swapUsed}
++			stats.Swap = utils.BytesToGigabytes(swapTotal)
++			stats.SwapUsed = utils.BytesToGigabytes(swapUsed)
++		}
++	}
+ 	if !fromCgroup {
+ 		if err != nil {
+ 			return
+diff --git a/agent/memory_linux.go b/agent/memory_linux.go
+index 1df672f..434a08b 100644
+--- a/agent/memory_linux.go
++++ b/agent/memory_linux.go
+@@ -80,3 +80,63 @@ func readCgroupMemoryMetrics(dir string, hostTotal uint64, v2 bool) (memoryMetri
+ 	cache = min(saturatingSub(cache, shmem), usage)
+ 	return memoryMetrics{Total: total, Used: usage - cache, BuffCache: cache}, true
+ }
++
++// containerSwapMetrics reads swap accounting from the same cgroup hierarchy as
++// the container memory limit. /proc/meminfo reports the host's swap totals,
++// which would otherwise present unrelated host pressure as this instance's.
++func containerSwapMetrics(hostSwapTotal uint64) (total, used uint64, ok bool) {
++	if dir, v2 := cgroupV2Dir(); v2 {
++		used, ok = utils.ReadUintFile(filepath.Join(dir, "memory.swap.current"))
++		if !ok {
++			return 0, 0, false
++		}
++		rawLimit, exists := utils.ReadStringFileOK(filepath.Join(dir, "memory.swap.max"))
++		if !exists {
++			return 0, 0, false
++		}
++		if rawLimit == "max" {
++			total = hostSwapTotal
++		} else {
++			parsedTotal, err := strconv.ParseUint(rawLimit, 10, 64)
++			if err != nil {
++				return 0, 0, false
++			}
++			total = parsedTotal
++			if hostSwapTotal > 0 && total > hostSwapTotal {
++				total = hostSwapTotal
++			}
++		}
++		return total, min(used, total), true
++	}
++
++	dir := utils.CgroupMountPoint(cgroupMountinfo, "cgroup", "memory")
++	if dir == "" {
++		return 0, 0, false
++	}
++	memoryUsage, ok := utils.ReadUintFile(filepath.Join(dir, "memory.usage_in_bytes"))
++	if !ok {
++		return 0, 0, false
++	}
++	memoryLimit, ok := utils.ReadUintFile(filepath.Join(dir, "memory.limit_in_bytes"))
++	if !ok {
++		return 0, 0, false
++	}
++	memswapUsage, ok := utils.ReadUintFile(filepath.Join(dir, "memory.memsw.usage_in_bytes"))
++	if !ok {
++		return 0, 0, false
++	}
++	memswapLimit, ok := utils.ReadUintFile(filepath.Join(dir, "memory.memsw.limit_in_bytes"))
++	if !ok {
++		return 0, 0, false
++	}
++	used = saturatingSub(memswapUsage, memoryUsage)
++	if memswapLimit >= (uint64(1)<<63)-(1<<20) || memswapLimit == 2147479552 {
++		total = hostSwapTotal
++	} else {
++		total = saturatingSub(memswapLimit, memoryLimit)
++		if hostSwapTotal > 0 && total > hostSwapTotal {
++			total = hostSwapTotal
++		}
++	}
++	return total, min(used, total), true
++}
+diff --git a/agent/memory_unsupported.go b/agent/memory_unsupported.go
+index 21e320d..597fe7c 100644
+--- a/agent/memory_unsupported.go
++++ b/agent/memory_unsupported.go
+@@ -5,3 +5,7 @@ package agent
+ func containerMemoryMetrics(uint64, bool) (memoryMetrics, bool) {
+ 	return memoryMetrics{}, false
+ }
++
++func containerSwapMetrics(uint64) (total, used uint64, ok bool) {
++	return 0, 0, false
++}

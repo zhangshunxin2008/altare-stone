@@ -9,10 +9,10 @@ ARG TARGETARCH
 
 RUN git clone --branch "${BESZEL_VERSION}" --depth 1 \
         https://github.com/henrygd/beszel.git /src/beszel
-COPY patches/beszel-agent-disk-quota.patch /tmp/beszel-agent-disk-quota.patch
+COPY patches/beszel-agent-container-metrics.patch /tmp/beszel-agent-container-metrics.patch
 RUN set -eux \
     && test "$(git -C /src/beszel rev-parse HEAD)" = "${BESZEL_COMMIT}" \
-    && git -C /src/beszel apply /tmp/beszel-agent-disk-quota.patch \
+    && git -C /src/beszel apply /tmp/beszel-agent-container-metrics.patch \
     && cd /src/beszel \
     && mkdir -p /out \
     && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \

@@ -147,6 +147,14 @@ if not 0 < latest.get("disk_used", 0) < latest["disk_total"]:
     raise RuntimeError(
         f"Expected allocated usage inside the quota, got {latest.get('disk_used')} GiB"
     )
+if abs(latest.get("swap_total", 0) - 0.25) > 0.02:
+    raise RuntimeError(
+        f"Expected the configured 256 MiB swap limit, got {latest.get('swap_total')} GiB"
+    )
+if not 0 <= latest.get("swap_used", -1) <= latest["swap_total"]:
+    raise RuntimeError(
+        f"Expected cgroup-scoped swap usage, got {latest.get('swap_used')} GiB"
+    )
 
 request(
     "POST",
@@ -174,6 +182,8 @@ print(
             "disk_percent": system["disk_pct"],
             "disk_used_gib": latest["disk_used"],
             "disk_total_gib": latest["disk_total"],
+            "swap_used_gib": latest["swap_used"],
+            "swap_total_gib": latest["swap_total"],
         },
         ensure_ascii=False,
     )

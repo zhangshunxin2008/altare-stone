@@ -39,6 +39,7 @@ jobs:
             --name stone-smoke \
             --cpus=1.25 \
             --memory=1536m \
+            --memory-swap=1792m \
             -p 18080:8080 \
             -e STONE_SETUP_TOKEN=ci-only-setup-token \
             altare-stone:ci

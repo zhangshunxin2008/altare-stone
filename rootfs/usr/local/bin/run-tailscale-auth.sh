@@ -19,6 +19,8 @@ for _ in $(seq 1 60); do
     sleep 1
 done
 
+echo "[tailscale-auth] runtime uid=$(id -u); socket uid=$(stat -c %u "${TAILSCALE_SOCKET}")"
+
 backend_state="$(
     /opt/stone/tailscale --socket="${TAILSCALE_SOCKET}" status --json 2>/dev/null |
         jq -r '.BackendState // empty' ||

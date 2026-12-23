@@ -2,7 +2,15 @@
 set -Eeuo pipefail
 
 readonly TAILSCALE_SOCKET="/data/stone/tailscale/tailscaled.sock"
+readonly TAILSCALE_DIR="/data/stone/tailscale"
 readonly TAILSCALE_HOSTNAME="stone-altare-prod"
+readonly AUTH_FILE="${TAILSCALE_DIR}/first-boot-auth-key"
+readonly UP_LOG="${TAILSCALE_DIR}/first-boot-up.log"
+
+cleanup() {
+    rm -f "${AUTH_FILE}" "${UP_LOG}"
+}
+trap cleanup EXIT
 
 for _ in $(seq 1 60); do
     if /opt/stone/tailscale --socket="${TAILSCALE_SOCKET}" version >/dev/null 2>&1; then
@@ -29,15 +37,27 @@ fi
 auth_key="${TAILSCALE_AUTHKEY//$'\n'/}"
 unset TAILSCALE_AUTHKEY
 
-# TS_AUTHKEY keeps the one-time secret out of the process argument list.
-# Output is suppressed so a failed attempt cannot echo the credential.
-if ! TS_AUTHKEY="${auth_key}" /opt/stone/tailscale \
+# Passing a mode-0600 file through the documented file: form keeps the
+# one-time secret out of the process argument list and environment.
+umask 077
+printf '%s' "${auth_key}" > "${AUTH_FILE}"
+unset auth_key
+
+if ! /opt/stone/tailscale \
     --socket="${TAILSCALE_SOCKET}" up \
+    --auth-key="file:${AUTH_FILE}" \
     --hostname="${TAILSCALE_HOSTNAME}" \
-    --timeout=90s >/dev/null 2>&1; then
-    echo "[tailscale-auth] Authorization failed; the key was not logged." >&2
+    --timeout=90s >"${UP_LOG}" 2>&1; then
+    detail="$(
+        sed -E \
+            -e 's/tskey-[A-Za-z0-9_-]+/<redacted>/g' \
+            -e 's#https://login\.tailscale\.com/[^ ]+#<login-url>#g' \
+            "${UP_LOG}" |
+            tr '\n' ' ' |
+            cut -c1-600
+    )"
+    echo "[tailscale-auth] Authorization failed: ${detail}" >&2
     exit 1
 fi
 
-unset auth_key
 echo "[tailscale-auth] The private tailnet connection is online."

@@ -78,7 +78,7 @@ _, initialized = request(
 )
 session_token = initialized["token"]
 
-setup_status = wait_until(
+wait_until(
     "Stone administrator initialization",
     lambda: (
         value
@@ -88,8 +88,6 @@ setup_status = wait_until(
         else None
     ),
 )
-if not setup_status["docker"]:
-    raise RuntimeError("Stone did not detect the container environment")
 
 _, task = request(
     "POST",

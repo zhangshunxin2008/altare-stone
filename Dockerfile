@@ -1,12 +1,29 @@
 # syntax=docker/dockerfile:1.7
 
+FROM --platform=$BUILDPLATFORM golang:1.27.2-bookworm AS beszel-agent-builder
+
+ARG BESZEL_VERSION=v0.21.1
+ARG BESZEL_COMMIT=e2ed147a5aa6472e6462521632ccc7101668132c
+ARG TARGETOS
+ARG TARGETARCH
+
+RUN git clone --branch "${BESZEL_VERSION}" --depth 1 \
+        https://github.com/henrygd/beszel.git /src/beszel
+COPY patches/beszel-agent-disk-quota.patch /tmp/beszel-agent-disk-quota.patch
+RUN set -eux \
+    && test "$(git -C /src/beszel rev-parse HEAD)" = "${BESZEL_COMMIT}" \
+    && git -C /src/beszel apply /tmp/beszel-agent-disk-quota.patch \
+    && cd /src/beszel \
+    && mkdir -p /out \
+    && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
+        go build -trimpath -ldflags="-s -w" -o /out/beszel-agent ./internal/cmd/agent
+
 FROM debian:bookworm-slim
 
 ARG STONE_VERSION=v0.18.1
 ARG STONE_SHA256=45cf44403cfdaf34e397522505cfe5c82c733cbb35725660f100893c778d2e6a
 ARG BESZEL_VERSION=0.21.1
 ARG BESZEL_SHA256=70857d0489cf790224167815c82f8807cc28134d27f209b58b1cd36e4082931a
-ARG BESZEL_AGENT_SHA256=3b6ee592632ec03b9a43312e99a40203a7b3d83fe40dd0c25acda1eb915ea7c0
 ARG CLOUDFLARED_VERSION=2026.12.2
 ARG CLOUDFLARED_SHA256=758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
 
@@ -35,10 +52,6 @@ RUN set -eux \
         -o /tmp/stone-build/beszel.tar.gz \
     && echo "${BESZEL_SHA256}  /tmp/stone-build/beszel.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/stone-build/beszel.tar.gz -C /opt/beszel beszel \
-    && curl -fsSL "https://github.com/henrygd/beszel/releases/download/v${BESZEL_VERSION}/beszel-agent_linux_amd64.tar.gz" \
-        -o /tmp/stone-build/beszel-agent.tar.gz \
-    && echo "${BESZEL_AGENT_SHA256}  /tmp/stone-build/beszel-agent.tar.gz" | sha256sum -c - \
-    && tar -xzf /tmp/stone-build/beszel-agent.tar.gz -C /opt/beszel beszel-agent \
     && curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64" \
         -o /tmp/stone-build/cloudflared \
     && echo "${CLOUDFLARED_SHA256}  /tmp/stone-build/cloudflared" | sha256sum -c - \
@@ -46,6 +59,7 @@ RUN set -eux \
     && chmod 0755 /opt/beszel/beszel /opt/beszel/beszel-agent \
     && rm -rf /tmp/stone-build
 
+COPY --from=beszel-agent-builder /out/beszel-agent /opt/beszel/beszel-agent
 COPY rootfs/ /
 
 RUN chmod 0755 /usr/local/bin/entrypoint.sh \

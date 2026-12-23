@@ -1,0 +1,128 @@
+diff --git a/agent/disk.go b/agent/disk.go
+index b8c76b0..9f3bfd8 100644
+--- a/agent/disk.go
++++ b/agent/disk.go
+@@ -650,7 +650,21 @@ func (a *Agent) updateDiskUsage(systemStats *system.Stats) {
+ 		}
+ 		var total, used uint64
+ 		var usedPct float64
+-		if u, ok := zfsUsage[stats.Mountpoint]; ok {
++		var quotaTotal, quotaUsed uint64
++		var quotaPct float64
++		var quotaConfigured bool
++		if stats.Root {
++			quotaTotal, quotaUsed, quotaPct, quotaConfigured = configuredQuotaUsage(stats.Mountpoint)
++		}
++		if quotaConfigured {
++			// The Altare volume quota is enforced outside the container, so
++			// statfs reports the host filesystem capacity. Use the configured
++			// quota and allocated bytes in the application data directory
++			// instead of presenting host-wide disk usage as this instance's.
++			total = quotaTotal
++			used = min(quotaUsed, quotaTotal)
++			usedPct = quotaPct
++		} else if u, ok := zfsUsage[stats.Mountpoint]; ok {
+ 			total = u.used + u.avail
+ 			used = u.used
+ 			if total > 0 {
+diff --git a/agent/disk_quota_linux.go b/agent/disk_quota_linux.go
+new file mode 100644
+index 0000000..ee92ed1
+--- /dev/null
++++ b/agent/disk_quota_linux.go
+@@ -0,0 +1,80 @@
++//go:build linux
++
++package agent
++
++import (
++	"io/fs"
++	"log/slog"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"syscall"
++
++	"github.com/henrygd/beszel/agent/utils"
++)
++
++// configuredQuotaUsage reads the two optional settings used when a container
++// has an externally enforced storage quota:
++//
++//   - DISK_QUOTA_BYTES: the quota in bytes.
++//   - DISK_USAGE_PATH: the directory whose allocated blocks represent usage.
++//
++// Without DISK_QUOTA_BYTES the normal statfs collector remains active.
++func configuredQuotaUsage(mountpoint string) (total, used uint64, usedPct float64, ok bool) {
++	rawTotal, exists := utils.GetEnv("DISK_QUOTA_BYTES")
++	if !exists {
++		return 0, 0, 0, false
++	}
++	total, err := strconv.ParseUint(strings.TrimSpace(rawTotal), 10, 64)
++	if err != nil || total == 0 {
++		slog.Warn("Invalid DISK_QUOTA_BYTES; using filesystem capacity", "value", rawTotal)
++		return 0, 0, 0, false
++	}
++
++	usagePath, exists := utils.GetEnv("DISK_USAGE_PATH")
++	usagePath = strings.TrimSpace(usagePath)
++	if !exists || usagePath == "" {
++		usagePath = mountpoint
++	}
++
++	used, err = allocatedPathBytes(usagePath)
++	if err != nil {
++		slog.Warn("Unable to calculate allocated disk usage; using filesystem capacity", "path", usagePath, "err", err)
++		return 0, 0, 0, false
++	}
++	return total, used, float64(min(used, total)) / float64(total) * 100, true
++}
++
++// allocatedPathBytes sums allocated 512-byte blocks without following symlinks.
++// Hard links are counted once so bind-mounted or backed-up trees are not
++// overstated. Running as the same user as the agent lets it inspect /data.
++func allocatedPathBytes(root string) (uint64, error) {
++	type fileIdentity struct {
++		device uint64
++		inode  uint64
++	}
++
++	seen := make(map[fileIdentity]struct{})
++	var total uint64
++	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
++		if walkErr != nil {
++			return walkErr
++		}
++		info, err := entry.Info()
++		if err != nil {
++			return err
++		}
++		stat, ok := info.Sys().(*syscall.Stat_t)
++		if !ok {
++			return nil
++		}
++		identity := fileIdentity{device: uint64(stat.Dev), inode: stat.Ino}
++		if _, exists := seen[identity]; exists {
++			return nil
++		}
++		seen[identity] = struct{}{}
++		total += uint64(stat.Blocks) * 512
++		return nil
++	})
++	return total, err
++}
+diff --git a/agent/disk_quota_other.go b/agent/disk_quota_other.go
+new file mode 100644
+index 0000000..3a05b1f
+--- /dev/null
++++ b/agent/disk_quota_other.go
+@@ -0,0 +1,9 @@
++//go:build !linux
++
++package agent
++
++// configuredQuotaUsage is implemented for Linux containers. Other platforms
++// continue to use their normal filesystem usage collector.
++func configuredQuotaUsage(string) (total, used uint64, usedPct float64, ok bool) {
++	return 0, 0, 0, false
++}

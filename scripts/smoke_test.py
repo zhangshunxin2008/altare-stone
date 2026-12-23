@@ -129,6 +129,25 @@ if not isinstance(system.get("mem_pct"), (int, float)):
 if not isinstance(system.get("disk_pct"), (int, float)):
     raise RuntimeError("Beszel did not return disk metrics")
 
+_, detail = request(
+    "GET",
+    f"/v1/monitor/system?range=1h&system={system['id']}",
+    token=session_token,
+    task=task_id,
+)
+history = detail.get("history") or []
+if not history:
+    raise RuntimeError("Beszel did not return disk history")
+latest = history[-1]
+if abs(latest.get("disk_total", 0) - 15.0) > 0.02:
+    raise RuntimeError(
+        f"Expected the configured 15 GiB volume quota, got {latest.get('disk_total')} GiB"
+    )
+if not 0 < latest.get("disk_used", 0) < latest["disk_total"]:
+    raise RuntimeError(
+        f"Expected allocated usage inside the quota, got {latest.get('disk_used')} GiB"
+    )
+
 request(
     "POST",
     f"/v1/ops-tasks/{task_id}/complete",
@@ -153,6 +172,8 @@ print(
             "cpu_percent": system["cpu"],
             "memory_percent": system["mem_pct"],
             "disk_percent": system["disk_pct"],
+            "disk_used_gib": latest["disk_used"],
+            "disk_total_gib": latest["disk_total"],
         },
         ensure_ascii=False,
     )

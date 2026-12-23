@@ -77,6 +77,7 @@ RUN chmod 0755 /usr/local/bin/entrypoint.sh \
         /usr/local/bin/run-beszel-agent.sh \
         /usr/local/bin/run-cloudflared.sh \
         /usr/local/bin/run-tailscaled.sh \
+        /usr/local/bin/run-tailscale-bootstrap.sh \
         /usr/local/bin/run-tailscale-auth.sh \
         /usr/local/bin/run-oppo-tunnel.sh \
         /usr/local/bin/stone-cleanup.sh \

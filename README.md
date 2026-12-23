@@ -12,7 +12,7 @@
 
 Cloudflare Tunnel 继续使用 Altare 环境中已有的 `TUNNEL_TOKEN`。`STONE_SETUP_TOKEN` 可作为首次启动的一次性初始化令牌输入，之后的启动只读取持久化数据。
 
-要让 Stone 通过私有 Tailscale 网络管理另一台服务器，可在首次启动时把一次性授权密钥放进 Altare 的 `TAILSCALE_AUTHKEY` 环境变量。镜像不会把该密钥写进镜像或 Git；加入网络后，节点状态保存在 `/data/stone/tailscale`，后续启动会自动重连，因此应在确认上线后从 Altare 环境变量中删除这个一次性值。Tailscale 只启动 userspace 网络栈和回环 SOCKS5 代理，不开启 Funnel、exit node 或子网路由。
+要让 Stone 通过私有 Tailscale 网络管理另一台服务器，可在首次启动时把一次性授权密钥放进 Altare 的 `TAILSCALE_AUTHKEY` 环境变量。镜像不会把该密钥写进镜像或 Git；`tailscaled` 在首次启动时直接读取权限为 0600 的临时配置完成认证，上线后自动删除该临时文件和密钥。节点状态保存在 `/data/stone/tailscale`，后续启动会自动重连，因此应在确认上线后从 Altare 环境变量中删除这个一次性值。Tailscale 只启动 userspace 网络栈和回环 SOCKS5 代理，不开启 Funnel、exit node 或子网路由。
 
 `127.0.0.1:2222` 是给 Stone 接入服务器用的回环入口。它通过上述 Tailscale 连接转发到 `100.70.139.47:22`；可用 `OPPO_TAILNET_HOST` 与 `OPPO_TAILNET_SSH_PORT` 覆盖目标，但两者都不是对外发布的端口。
 

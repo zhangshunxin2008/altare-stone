@@ -56,7 +56,7 @@ RUN set -eux \
         -o /tmp/stone-build/cloudflared \
     && echo "${CLOUDFLARED_SHA256}  /tmp/stone-build/cloudflared" | sha256sum -c - \
     && install -m 0755 /tmp/stone-build/cloudflared /usr/local/bin/cloudflared \
-    && chmod 0755 /opt/beszel/beszel /opt/beszel/beszel-agent \
+    && chmod 0755 /opt/beszel/beszel \
     && rm -rf /tmp/stone-build
 
 COPY --from=beszel-agent-builder /out/beszel-agent /opt/beszel/beszel-agent

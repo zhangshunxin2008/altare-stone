@@ -19,6 +19,7 @@ RUN apt-get update \
         ca-certificates \
         curl \
         jq \
+        nginx-light \
         supervisor \
         tini \
         tzdata \

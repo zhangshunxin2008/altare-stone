@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 readonly DATA_DIR="/data/stone"
 
-export STONED_ADDR="0.0.0.0:8080"
+export STONED_ADDR="127.0.0.1:8787"
 export STONED_LOOPBACK_ADDR="127.0.0.1:8788"
 export STONED_DB="${DATA_DIR}/stoned.db"
 export STONED_VAULT_PASSPHRASE="$(<"${DATA_DIR}/vault-passphrase")"

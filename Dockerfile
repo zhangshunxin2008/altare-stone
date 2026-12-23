@@ -1,0 +1,69 @@
+# syntax=docker/dockerfile:1.7
+
+FROM debian:bookworm-slim
+
+ARG STONE_VERSION=v0.18.1
+ARG STONE_SHA256=45cf44403cfdaf34e397522505cfe5c82c733cbb35725660f100893c778d2e6a
+ARG BESZEL_VERSION=0.21.1
+ARG BESZEL_SHA256=70857d0489cf790224167815c82f8807cc28134d27f209b58b1cd36e4082931a
+ARG BESZEL_AGENT_SHA256=3b6ee592632ec03b9a43312e99a40203a7b3d83fe40dd0c25acda1eb915ea7c0
+ARG CLOUDFLARED_VERSION=2026.12.2
+ARG CLOUDFLARED_SHA256=758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    TZ=Asia/Shanghai \
+    LANG=C.UTF-8
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        jq \
+        supervisor \
+        tini \
+        tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux \
+    && mkdir -p /opt/stone /opt/beszel /tmp/stone-build \
+    && curl -fsSL "https://stone.kelab.fun/releases/${STONE_VERSION}/stoned-linux-amd64" \
+        -o /tmp/stone-build/stoned \
+    && echo "${STONE_SHA256}  /tmp/stone-build/stoned" | sha256sum -c - \
+    && install -m 0755 /tmp/stone-build/stoned /opt/stone/stoned \
+    && curl -fsSL "https://github.com/henrygd/beszel/releases/download/v${BESZEL_VERSION}/beszel_linux_amd64.tar.gz" \
+        -o /tmp/stone-build/beszel.tar.gz \
+    && echo "${BESZEL_SHA256}  /tmp/stone-build/beszel.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/stone-build/beszel.tar.gz -C /opt/beszel beszel \
+    && curl -fsSL "https://github.com/henrygd/beszel/releases/download/v${BESZEL_VERSION}/beszel-agent_linux_amd64.tar.gz" \
+        -o /tmp/stone-build/beszel-agent.tar.gz \
+    && echo "${BESZEL_AGENT_SHA256}  /tmp/stone-build/beszel-agent.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/stone-build/beszel-agent.tar.gz -C /opt/beszel beszel-agent \
+    && curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64" \
+        -o /tmp/stone-build/cloudflared \
+    && echo "${CLOUDFLARED_SHA256}  /tmp/stone-build/cloudflared" | sha256sum -c - \
+    && install -m 0755 /tmp/stone-build/cloudflared /usr/local/bin/cloudflared \
+    && chmod 0755 /opt/beszel/beszel /opt/beszel/beszel-agent \
+    && rm -rf /tmp/stone-build
+
+COPY rootfs/ /
+
+RUN chmod 0755 /usr/local/bin/entrypoint.sh \
+        /usr/local/bin/run-stoned.sh \
+        /usr/local/bin/run-beszel-hub.sh \
+        /usr/local/bin/run-beszel-agent.sh \
+        /usr/local/bin/run-cloudflared.sh \
+        /usr/local/bin/stone-cleanup.sh \
+    && mkdir -p /data/stone
+
+EXPOSE 8080
+VOLUME ["/data"]
+
+HEALTHCHECK --interval=30s --timeout=6s --start-period=90s --retries=3 \
+    CMD curl -fsS -m 5 http://127.0.0.1:8080/v1/setup/status >/dev/null || exit 1
+
+LABEL org.opencontainers.image.title="基石 Stone on Altare" \
+      org.opencontainers.image.description="Stone v0.18.1 with local Beszel monitoring and Cloudflare Tunnel" \
+      org.opencontainers.image.source="https://github.com/zhangshunxin2008/altare-stone" \
+      org.opencontainers.image.version="stone-0.18.1-beszel-0.21.1"
+
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]

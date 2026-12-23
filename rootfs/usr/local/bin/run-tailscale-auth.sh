@@ -26,6 +26,13 @@ for _ in $(seq 1 120); do
             : > "${CONFIGURED_MARKER}"
         fi
         chmod 0600 "${CONFIGURED_MARKER}"
+
+        # Make the existing Beszel hub reachable to this private tailnet only.
+        # This is a plain TCP Serve mapping; it does not enable Funnel and does
+        # not expose the monitoring UI on the public Stone domain.
+        /opt/stone/tailscale --socket="${TAILSCALE_SOCKET}" \
+            serve --bg --tcp=8090 tcp://127.0.0.1:8090 >/dev/null
+
         echo "[tailscale-auth] The private tailnet connection is online."
         exit 0
     fi

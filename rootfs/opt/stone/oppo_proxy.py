@@ -10,7 +10,7 @@ import struct
 
 
 LISTEN_HOST = "127.0.0.1"
-LISTEN_PORT = 2222
+LISTEN_PORT = int(os.environ.get("OPPO_LOCAL_FORWARD_PORT", "2222"))
 SOCKS_HOST = "127.0.0.1"
 SOCKS_PORT = 1055
 TARGET_HOST = os.environ.get("OPPO_TAILNET_HOST", "100.70.139.47")

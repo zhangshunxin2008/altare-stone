@@ -11,6 +11,7 @@ export BESZEL_AGENT_DISABLE_SSH="true"
 export BESZEL_AGENT_SKIP_SYSTEMD="true"
 export BESZEL_AGENT_SKIP_GPU="true"
 export BESZEL_AGENT_USE_CGROUP="true"
+export BESZEL_AGENT_FILESYSTEM="/data"
 export BESZEL_AGENT_SYSTEM_NAME="Docker · docker.592059.xyz"
 
 exec /opt/beszel/beszel-agent
